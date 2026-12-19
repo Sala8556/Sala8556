@@ -1,6 +1,7 @@
 package in.sala8556.virtus;
 
 import javafx.application.Application;
+import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
@@ -10,54 +11,125 @@ import javafx.stage.Stage;
 public class App extends Application {
     private final J2534Discovery discovery = new J2534Discovery();
     private final TextArea log = new TextArea();
+    private final ListView<String> ecuList = new ListView<>();
+    private final TableView<CodingRow> codingTable = new TableView<>();
+    private final Label adapterStatus = new Label("Adapter: not checked");
+    private final Label vehicleStatus = new Label("Vehicle: not identified");
+    private final Button scanEcus = new Button("Scan ECUs");
+    private final Button readCoding = new Button("Read coding");
+    private final Button writeCoding = new Button("Write selected changes");
 
-    @Override
-    public void start(Stage stage) {
+    @Override public void start(Stage stage) {
         Label title = new Label("Virtus Coding Studio");
-        title.setStyle("-fx-font-size: 24px; -fx-font-weight: bold;");
-        Label subtitle = new Label("Tactrix OpenPort 2.0 • Read-only setup");
-        subtitle.setStyle("-fx-text-fill: #9aa4b2;");
-
-        Button scan = new Button("Detect J2534 adapters");
-        scan.setDefaultButton(true);
-        scan.setOnAction(e -> scanAdapters());
-
-        VBox header = new VBox(8, title, subtitle, new Separator(), scan);
+        title.setStyle("-fx-font-size: 25px; -fx-font-weight: bold;");
+        Label sub = new Label("VAG diagnostics • J2534 interface • coding & adaptation workspace");
+        sub.setStyle("-fx-text-fill: #9aa4b2;");
+        VBox header = new VBox(6, title, sub, new Separator(), new HBox(20, adapterStatus, vehicleStatus));
         header.setPadding(new Insets(18));
+
+        TabPane tabs = new TabPane();
+        tabs.getTabs().add(tab("Connection", connectionPane()));
+        tabs.getTabs().add(tab("ECU overview", ecuPane()));
+        tabs.getTabs().add(tab("Coding & adaptation", codingPane()));
+        tabs.getTabs().add(tab("Backup & restore", backupPane()));
+        tabs.getTabs().add(tab("Log", log));
+        tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
         log.setEditable(false);
         log.setWrapText(true);
-        log.setText("Welcome to Virtus Coding Studio.\\n"
-                + "Connect the Tactrix USB adapter and install its official driver.\\n"
-                + "This build only inspects Windows J2534 registry entries; it does not communicate with or modify ECUs.\\n");
+        log.setText("Virtus Coding Studio started.\n"
+                + "Connect the Tactrix OpenPort 2.0 and install its official J2534 driver.\n"
+                + "Adapter registry discovery is available. ECU communication and coding writes are not enabled in this build.\n");
 
-        VBox content = new VBox(10, header, new Label("Diagnostic log"), log,
-                new Label("Safety: no ECU writes, flashing, immobilizer changes, or guessed coding values."));
-        content.setPadding(new Insets(12));
-        VBox.setVgrow(log, Priority.ALWAYS);
-
+        VBox root = new VBox(8, header, tabs);
+        root.setPadding(new Insets(8, 14, 14, 14));
+        VBox.setVgrow(tabs, Priority.ALWAYS);
         stage.setTitle("Virtus Coding Studio");
-        stage.setMinWidth(760);
-        stage.setMinHeight(520);
-        stage.setScene(new Scene(content, 860, 600));
+        stage.setMinWidth(940); stage.setMinHeight(680);
+        stage.setScene(new Scene(root, 1080, 760));
         stage.show();
     }
 
+    private Tab tab(String name, javafx.scene.Node node) {
+        Tab t = new Tab(name, node); return t;
+    }
+
+    private VBox connectionPane() {
+        Button detect = new Button("Detect J2534 adapters");
+        detect.setOnAction(e -> scanAdapters());
+        Button clear = new Button("Clear log");
+        clear.setOnAction(e -> log.clear());
+        Label note = new Label("Supported interface target: Tactrix OpenPort 2.0 (J2534). "
+                + "The installed DLL must match the application's architecture.");
+        note.setWrapText(true);
+        VBox box = new VBox(12, new Label("Interface connection"), detect, clear, note,
+                new Separator(), new Label("Vehicle connection prerequisites"),
+                new Label("• Ignition ON, engine OFF for identification\n• Stable regulated battery support before any coding operation\n"
+                        + "• Do not disconnect the adapter during a diagnostic session"));
+        box.setPadding(new Insets(18));
+        return box;
+    }
+
+    private VBox ecuPane() {
+        ecuList.setItems(FXCollections.observableArrayList(
+                "No ECU scan has been performed",
+                "Expected VAG modules (not confirmed): 01 Engine",
+                "02 Transmission • 03 ABS • 09 Central Electrics",
+                "17 Instruments • 19 CAN Gateway • 5F Information Electronics"));
+        scanEcus.setOnAction(e -> {
+            log.appendText("\nECU scan requested. J2534 transport / ISO-TP scanner is not yet connected in this build. No ECU has been queried.\n");
+            ecuList.getItems().setAll("No ECU scan result — transport unavailable");
+        });
+        VBox box = new VBox(10, new Label("Detected control modules"), scanEcus, ecuList,
+                new Label("Module list above is illustrative only. It is not a report from your car."));
+        box.setPadding(new Insets(18)); VBox.setVgrow(ecuList, Priority.ALWAYS); return box;
+    }
+
+    private VBox codingPane() {
+        TableColumn<CodingRow, String> module = new TableColumn<>("ECU");
+        module.setCellValueFactory(v -> v.getValue().moduleProperty());
+        TableColumn<CodingRow, String> channel = new TableColumn<>("Coding / adaptation");
+        channel.setCellValueFactory(v -> v.getValue().channelProperty());
+        TableColumn<CodingRow, String> value = new TableColumn<>("Current / proposed value");
+        value.setCellValueFactory(v -> v.getValue().valueProperty());
+        TableColumn<CodingRow, String> state = new TableColumn<>("Validation");
+        state.setCellValueFactory(v -> v.getValue().stateProperty());
+        codingTable.getColumns().setAll(module, channel, value, state);
+        codingTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        codingTable.setPlaceholder(new Label("Read a supported ECU first. Verified coding channels will appear here."));
+        readCoding.setOnAction(e -> log.appendText("\nRead coding requested. No ECU transport is active yet.\n"));
+        writeCoding.setDisable(true);
+        writeCoding.setOnAction(e -> log.appendText("\nWrite blocked: no ECU identity, backup, or validated coding definition is available.\n"));
+        Label safety = new Label("Editable values will be enabled only for ECU/channel definitions verified against the detected part number and software version. "
+                + "No guessed long-coding bytes or adaptation values will be written.");
+        safety.setWrapText(true);
+        VBox box = new VBox(10, new Label("Coding & adaptation editor"), new HBox(10, readCoding, writeCoding), codingTable, safety);
+        box.setPadding(new Insets(18)); VBox.setVgrow(codingTable, Priority.ALWAYS); return box;
+    }
+
+    private VBox backupPane() {
+        Button backup = new Button("Create ECU backup");
+        Button restore = new Button("Restore selected backup");
+        backup.setDisable(true); restore.setDisable(true);
+        Label note = new Label("Backup and restore become available after ECU read support is implemented. "
+                + "A backup must be captured and verified before enabling any write operation.");
+        note.setWrapText(true);
+        VBox box = new VBox(12, new Label("Backup & restore"), backup, restore, note);
+        box.setPadding(new Insets(18)); return box;
+    }
+
     private void scanAdapters() {
-        log.clear();
-        log.appendText("Scanning Windows J2534 registry entries...\\n");
+        log.appendText("\nScanning Windows J2534 registry entries...\n");
         var devices = discovery.findDevices();
         if (devices.isEmpty()) {
-            log.appendText("No J2534 registrations found. Check the Tactrix driver installation and DLL registration.\\n");
+            adapterStatus.setText("Adapter: not found");
+            log.appendText("No J2534 registrations found. Check the Tactrix driver and DLL registration.\n");
             return;
         }
-        for (var d : devices) {
-            log.appendText("\\nDevice: " + d.name()
-                    + "\\nVendor: " + d.vendor()
-                    + "\\nDLL: " + d.dllPath()
-                    + "\\nRegistry: " + d.registryKey() + "\\n");
-        }
-        log.appendText("\\nDiscovery complete. DLL bitness and adapter communication still need validation.\\n");
+        adapterStatus.setText("Adapter: " + devices.size() + " J2534 registration(s) found");
+        for (var d : devices) log.appendText("\nDevice: " + d.name() + "\nVendor: " + d.vendor()
+                + "\nDLL: " + d.dllPath() + "\nRegistry: " + d.registryKey() + "\n");
+        log.appendText("\nRegistry discovery complete. This does not yet confirm a live vehicle connection.\n");
     }
 
     public static void main(String[] args) { launch(args); }
