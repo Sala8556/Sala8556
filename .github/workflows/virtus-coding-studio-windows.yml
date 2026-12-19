@@ -1,0 +1,36 @@
+name: Build Windows app
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "Virtus-Coding-Studio/**"
+      - ".github/workflows/virtus-coding-studio-windows.yml"
+
+jobs:
+  package:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Virtus-Coding-Studio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build application distribution
+        run: gradle clean installDist
+      - name: Package Windows executable
+        shell: pwsh
+        run: |
+          $appDir = "build/install/virtus-coding-studio"
+          $libDir = "$appDir/lib"
+          New-Item -ItemType Directory -Force -Path "build/package" | Out-Null
+          jpackage --type app-image --name "Virtus-Coding-Studio" --input $libDir --main-jar "virtus-coding-studio-0.1.0.jar" --main-class "in.sala8556.virtus.App" --dest "build/package" --vendor "Sala8556"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Virtus-Coding-Studio-Windows-x64
+          path: Virtus-Coding-Studio/build/package/Virtus-Coding-Studio/
+          if-no-files-found: error
