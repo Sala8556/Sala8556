@@ -28,10 +28,11 @@ public class App extends Application {
         header.setPadding(new Insets(18));
 
         TabPane tabs = new TabPane();
-        tabs.getTabs().add(tab("Connection", connectionPane()));
+        tabs.getTabs().add(tab("Dashboard", dashboardPane()));
+        tabs.getTabs().add(tab("Unlock features", codingPane()));
+        tabs.getTabs().add(tab("Backup", backupPane()));
         tabs.getTabs().add(tab("ECU overview", ecuPane()));
-        tabs.getTabs().add(tab("Coding & adaptation", codingPane()));
-        tabs.getTabs().add(tab("Backup & restore", backupPane()));
+        tabs.getTabs().add(tab("Connection", connectionPane()));
         tabs.getTabs().add(tab("Log", log));
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
@@ -52,6 +53,28 @@ public class App extends Application {
 
     private Tab tab(String name, javafx.scene.Node node) {
         Tab t = new Tab(name, node); return t;
+    }
+
+    private VBox dashboardPane() {
+        Label connection = new Label("USB adapter: Not checked");
+        Label vehicle = new Label("Vehicle link: Not established");
+        Label health = new Label("ECU health: Not read");
+        Label ping = new Label("Diagnostic ping: Not run");
+        Button connect = new Button("Check USB / J2534 connection");
+        connect.setOnAction(e -> {
+            scanAdapters();
+            connection.setText(adapterStatus.getText());
+            vehicle.setText("Vehicle link: Not established (live J2534 session not implemented)");
+            health.setText("ECU health: Not available until ECU communication is implemented");
+            ping.setText("Diagnostic ping: Not run — no live vehicle session");
+        });
+        Button pingButton = new Button("Ping vehicle");
+        pingButton.setDisable(true);
+        VBox box = new VBox(14, new Label("Vehicle connection & health"),
+                connect, pingButton, new Separator(), connection, vehicle, health, ping,
+                new Label("A registry match confirms only that a J2534 driver is installed. It is not proof that the car is connected."));
+        box.setPadding(new Insets(18));
+        return box;
     }
 
     private VBox connectionPane() {
@@ -81,7 +104,7 @@ public class App extends Application {
             ecuList.getItems().setAll("No ECU scan result — transport unavailable");
         });
         VBox box = new VBox(10, new Label("Detected control modules"), scanEcus, ecuList,
-                new Label("Expected VAG module families are discovery targets only; the actual installed ECUs must be identified from the vehicle."));
+                new Label("ECU health and ping require a live J2534 diagnostic session; driver detection alone is not vehicle connectivity."));
         box.setPadding(new Insets(18)); VBox.setVgrow(ecuList, Priority.ALWAYS); return box;
     }
 
@@ -107,18 +130,18 @@ public class App extends Application {
         Label safety = new Label("Editable values will be enabled only for ECU/channel definitions verified against the detected part number and software version. "
                 + "No guessed long-coding bytes or adaptation values will be written.");
         safety.setWrapText(true);
-        VBox box = new VBox(10, new Label("Coding & adaptation editor"), new HBox(10, readCoding, writeCoding), codingTable, safety);
+        VBox box = new VBox(10, new Label("Unlock features"), new HBox(10, readCoding, writeCoding), codingTable, safety);
         box.setPadding(new Insets(18)); VBox.setVgrow(codingTable, Priority.ALWAYS); return box;
     }
 
     private VBox backupPane() {
-        Button backup = new Button("Create ECU backup");
-        Button restore = new Button("Restore selected backup");
+        Button backup = new Button("Download current coding as ZIP");
+        Button restore = new Button("Restore coding backup");
         backup.setDisable(true); restore.setDisable(true);
-        Label note = new Label("Backup and restore become available after ECU read support is implemented. "
-                + "A backup must be captured and verified before enabling any write operation.");
+        Label note = new Label("The ZIP will contain the actual coding/adaptation values read from your car, ECU identifiers and a manifest. "
+                + "It will not contain invented defaults. Backup export stays disabled until live ECU read support is available.");
         note.setWrapText(true);
-        VBox box = new VBox(12, new Label("Backup & restore"), backup, restore, note);
+        VBox box = new VBox(12, new Label("Coding backup (ZIP)"), backup, restore, note);
         box.setPadding(new Insets(18)); return box;
     }
 
