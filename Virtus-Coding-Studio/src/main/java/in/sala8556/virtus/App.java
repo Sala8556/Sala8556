@@ -81,7 +81,7 @@ public class App extends Application {
             ecuList.getItems().setAll("No ECU scan result — transport unavailable");
         });
         VBox box = new VBox(10, new Label("Detected control modules"), scanEcus, ecuList,
-                new Label("Module list above is illustrative only. It is not a report from your car."));
+                new Label("Expected VAG module families are discovery targets only; the actual installed ECUs must be identified from the vehicle."));
         box.setPadding(new Insets(18)); VBox.setVgrow(ecuList, Priority.ALWAYS); return box;
     }
 
@@ -96,7 +96,11 @@ public class App extends Application {
         state.setCellValueFactory(v -> v.getValue().stateProperty());
         codingTable.getColumns().setAll(module, channel, value, state);
         codingTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        codingTable.setPlaceholder(new Label("Read a supported ECU first. Verified coding channels will appear here."));
+        codingTable.setPlaceholder(new Label("No ECU-specific coding channels loaded."));
+        codingTable.setItems(FXCollections.observableArrayList(
+                FeatureCatalog.FEATURES.stream()
+                    .map(x -> new CodingRow(x.target(), x.name(), "Not read", "Needs ECU/software match"))
+                    .toList()));
         readCoding.setOnAction(e -> log.appendText("\nRead coding requested. No ECU transport is active yet.\n"));
         writeCoding.setDisable(true);
         writeCoding.setOnAction(e -> log.appendText("\nWrite blocked: no ECU identity, backup, or validated coding definition is available.\n"));
