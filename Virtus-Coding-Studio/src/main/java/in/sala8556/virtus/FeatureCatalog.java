@@ -24,6 +24,8 @@ public final class FeatureCatalog {
             "Market and homologation dependent; verify lamp configuration"),
         new Feature("Automatic door locking / unlocking", "09 - Central Electrics", "BCM / VAG UDS",
             "Requires supported adaptation channel"),
+        new Feature("Acoustic lock / unlock confirmation (horn)", "09 - Central Electrics", "BCM / VAG UDS",
+            "Market, alarm equipment and BCM dataset dependent; confirm exact supported channel"),
         new Feature("Comfort window operation", "09 - Central Electrics", "BCM / VAG UDS",
             "Requires BCM and door-module compatibility"),
         new Feature("Gear display / cluster presentation", "17 - Instruments", "Cluster / VAG UDS",
